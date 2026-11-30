@@ -181,6 +181,7 @@ func builtinMenuGroups() [][]menuItemDef {
 	return [][]menuItemDef{
 		// Tab actions
 		{
+			{label: "Open in Notepad++", action: (*App).menuOpenInNotepadPlusPlus, enabled: (*App).hasNotepadPlusPlus},
 			{action: (*App).menuToggleWrap, enabled: alwaysTrue, labelFor: (*App).wrapToggleLabel},
 			{label: "Save", shortcut: "Esc s", action: (*App).menuSave, enabled: (*App).hasSavableTab},
 			{label: "Save & close tab", action: (*App).menuSaveAndClose, enabled: (*App).hasSavableTab},
