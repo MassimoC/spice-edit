@@ -127,6 +127,13 @@ type Tab struct {
 	// files take the dominant signal.
 	IndentUnit string
 
+	// Preview is true while a Markdown tab shows its rendered, read-only
+	// preview instead of the source. See markdown.go.
+	Preview       bool
+	PreviewScroll int
+	previewLines  []mdLine
+	previewW      int
+
 	wrapEnabled bool
 	wrapWidth   int
 	wrapStarts  []int
@@ -280,6 +287,7 @@ func (t *Tab) Reload() error {
 	t.Mtime = info.ModTime()
 	t.StyleStale = true
 	t.cursorMoved = true
+	t.previewLines = nil
 	// Reload re-establishes "what's on disk" as the new baseline. Any
 	// prior undo history is meaningless now (the line indices may have
 	// shifted, and the user explicitly asked to take the disk version),
@@ -554,6 +562,10 @@ func (t *Tab) Render(scr tcell.Screen, th theme.Theme, x, y, w, h int) {
 		t.renderImage(scr, th, x, y, w, h)
 		return
 	}
+	if t.Preview {
+		t.renderPreview(scr, th, x, y, w, h)
+		return
+	}
 	if t.wrapEnabled {
 		t.renderWrapped(scr, th, x, y, w, h)
 		return
@@ -782,6 +794,13 @@ func (t *Tab) HitTest(localX, localY, w, h int) (Position, bool) {
 // clampScroll afterwards so the user never scrolls into pure void; here we
 // just adjust the raw value.
 func (t *Tab) Scroll(deltaLines int) {
+	if t.Preview {
+		t.PreviewScroll += deltaLines
+		if t.PreviewScroll < 0 {
+			t.PreviewScroll = 0
+		}
+		return
+	}
 	t.ScrollY += deltaLines
 	if t.ScrollY < 0 {
 		t.ScrollY = 0

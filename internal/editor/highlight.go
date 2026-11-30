@@ -94,6 +94,13 @@ func highlightSource(filename, src string, t theme.Theme) [][]tcell.Style {
 	if lexer == nil {
 		lexer = lexers.Fallback
 	}
+	return highlightWithLexer(lexer, src, t)
+}
+
+// highlightWithLexer tokenises src with an already-chosen lexer. Split out
+// of highlightSource so callers that know the language by name (Markdown
+// fenced code blocks) can skip filename-based detection.
+func highlightWithLexer(lexer chroma.Lexer, src string, t theme.Theme) [][]tcell.Style {
 	// Coalesce merges adjacent same-type tokens; cheaper to scan in render.
 	lexer = chroma.Coalesce(lexer)
 
