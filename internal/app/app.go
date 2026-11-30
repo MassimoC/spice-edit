@@ -181,6 +181,8 @@ func builtinMenuGroups() [][]menuItemDef {
 	return [][]menuItemDef{
 		// Tab actions
 		{
+			{label: "Open in Notepad++", action: (*App).menuOpenInNotepadPlusPlus, enabled: (*App).hasNotepadPlusPlus},
+			{action: (*App).menuTogglePreview, enabled: alwaysTrue, labelFor: (*App).previewToggleLabel, visible: (*App).hasMarkdownTab},
 			{action: (*App).menuToggleWrap, enabled: alwaysTrue, labelFor: (*App).wrapToggleLabel},
 			{label: "Save", shortcut: "Esc s", action: (*App).menuSave, enabled: (*App).hasSavableTab},
 			{label: "Save & close tab", action: (*App).menuSaveAndClose, enabled: (*App).hasSavableTab},
@@ -1112,7 +1114,11 @@ func (a *App) handleKey(ev *tcell.EventKey) {
 	// Image-preview tabs are read-only — no cursor, no editing, no
 	// caret movement. Drop every key here so the user can mash arrow
 	// keys without anything mysterious happening behind the splash.
-	if tab.IsImage() {
+	if tab.Preview {
+		a.handlePreviewKey(tab, ev)
+		return
+	}
+	if tab.ReadOnly() {
 		return
 	}
 	extend := ev.Modifiers()&tcell.ModShift != 0
@@ -1455,7 +1461,7 @@ func (a *App) syncActiveTreeFile() {
 // have no caret, so the press is dropped.
 func (a *App) editorPress(x, y int) {
 	tab := a.activeTabPtr()
-	if tab == nil || tab.IsImage() {
+	if tab == nil || tab.ReadOnly() {
 		return
 	}
 	ex, ey, ew, eh := a.editorRect()
@@ -1503,7 +1509,7 @@ func (a *App) openGitHunkAt(tab *editor.Tab, localX, localY int) bool {
 // drop the drag entirely.
 func (a *App) editorDrag(x, y int) {
 	tab := a.activeTabPtr()
-	if tab == nil || tab.IsImage() {
+	if tab == nil || tab.ReadOnly() {
 		return
 	}
 	ex, ey, ew, eh := a.editorRect()
@@ -1867,7 +1873,7 @@ func (a *App) cutSelection() {
 // to come in through the user's terminal paste (Cmd-V / right-click paste).
 func (a *App) pasteClipboard() {
 	tab := a.activeTabPtr()
-	if tab == nil {
+	if tab == nil || tab.Preview {
 		return
 	}
 	if a.clipBuf == "" {
@@ -1990,7 +1996,7 @@ func (a *App) hasSelection() bool {
 // known single-line comment marker.
 func (a *App) hasCommentableTab() bool {
 	t := a.activeTabPtr()
-	if t == nil || t.IsImage() {
+	if t == nil || t.ReadOnly() {
 		return false
 	}
 	_, ok := editor.LineCommentPrefix(t.Path)
@@ -1999,33 +2005,36 @@ func (a *App) hasCommentableTab() bool {
 
 // hasClipboard reports whether the editor's internal clipboard has content
 // to paste.
-func (a *App) hasClipboard() bool { return a.clipBuf != "" }
+func (a *App) hasClipboard() bool {
+	t := a.activeTabPtr()
+	return a.clipBuf != "" && (t == nil || !t.Preview)
+}
 
 // hasUndo reports whether the active tab has anything to undo. Used to
 // enable / disable the Undo row in the action menu.
 func (a *App) hasUndo() bool {
 	t := a.activeTabPtr()
-	return t != nil && t.CanUndo()
+	return t != nil && !t.Preview && t.CanUndo()
 }
 
 // hasRedo reports whether the active tab has anything to redo.
 func (a *App) hasRedo() bool {
 	t := a.activeTabPtr()
-	return t != nil && t.CanRedo()
+	return t != nil && !t.Preview && t.CanRedo()
 }
 
 // hasRevert reports whether the active tab differs from its on-open
 // (or last-reload) baseline — i.e. there is something to revert.
 func (a *App) hasRevert() bool {
 	t := a.activeTabPtr()
-	return t != nil && t.CanRevert()
+	return t != nil && !t.Preview && t.CanRevert()
 }
 
 // menuUndo rolls the active tab back one undo step.
 func (a *App) menuUndo() {
 	a.closeMenu()
 	t := a.activeTabPtr()
-	if t == nil {
+	if t == nil || t.Preview {
 		return
 	}
 	if !t.Undo() {
@@ -2037,7 +2046,7 @@ func (a *App) menuUndo() {
 func (a *App) menuRedo() {
 	a.closeMenu()
 	t := a.activeTabPtr()
-	if t == nil {
+	if t == nil || t.Preview {
 		return
 	}
 	if !t.Redo() {
@@ -2052,7 +2061,7 @@ func (a *App) menuRedo() {
 func (a *App) menuRevert() {
 	a.closeMenu()
 	t := a.activeTabPtr()
-	if t == nil {
+	if t == nil || t.Preview {
 		return
 	}
 	if !t.RevertFile() {
@@ -2188,7 +2197,7 @@ func (a *App) menuPaste() {
 func (a *App) menuToggleLineComment() {
 	a.closeMenu()
 	tab := a.activeTabPtr()
-	if tab == nil || tab.IsImage() {
+	if tab == nil || tab.ReadOnly() {
 		return
 	}
 	changed, ok := tab.ToggleLineComment()
@@ -2566,6 +2575,8 @@ func (a *App) drawStatusBar() {
 			b := tab.Image.Bounds()
 			left = fmt.Sprintf(" %s · %d×%d · %s",
 				strings.ToUpper(tab.ImageFmt), b.Dx(), b.Dy(), filepath.Base(tab.Path))
+		} else if tab.Preview {
+			left = fmt.Sprintf(" Markdown preview · row %d · Esc m to edit", tab.PreviewScroll+1)
 		} else {
 			lang := detectLangLabel(tab.Path)
 			dirty := ""

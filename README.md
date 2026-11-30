@@ -555,7 +555,7 @@ enough since the formula lives in the source repo.
 
 go build -o .\spiceedit.exe .
 
-Get-Command spiceedit.exe -All | Select-Object -ExpandProperty Sourc
+Get-Command spiceedit.exe -All | Select-Object -ExpandProperty Source
 
 cd C:\Users\massi\AppData\Local\Programs\spiceedit
 ```
