@@ -1666,13 +1666,13 @@ func TestMenuLayout_NoCustomActions(t *testing.T) {
 	a.customActions = nil
 	items, dividers, h := a.menuLayout()
 
-	if h != 33 {
-		t.Errorf("modalHeight = %d, want 33", h)
+	if h != 35 {
+		t.Errorf("modalHeight = %d, want 35", h)
 	}
-	if got := len(items); got != 23 {
-		t.Errorf("item count = %d, want 23 built-ins", got)
+	if got := len(items); got != 25 {
+		t.Errorf("item count = %d, want 25 built-ins", got)
 	}
-	wantDiv := []int{2, 8, 12, 15, 23, 28, 30}
+	wantDiv := []int{2, 10, 14, 17, 25, 30, 32}
 	if len(dividers) != len(wantDiv) {
 		t.Fatalf("dividers = %v, want %v", dividers, wantDiv)
 	}
@@ -1873,8 +1873,8 @@ func TestMenuLayout_WithCustomActions(t *testing.T) {
 	}
 	items, _, h := a.menuLayout()
 
-	if h != 36 { // 33 + 2 items + 1 divider
-		t.Errorf("modalHeight = %d, want 36", h)
+	if h != 38 { // 35 + 2 items + 1 divider
+		t.Errorf("modalHeight = %d, want 38", h)
 	}
 	// Custom actions should be the second-to-last and third-to-last
 	// rows, with Quit as the final row.
@@ -2409,5 +2409,39 @@ func TestDrawTabBar_NoIconWhenDisabled(t *testing.T) {
 		if len(c.Runes) > 0 && c.Runes[0] == wantGlyph {
 			t.Fatalf("did not expect glyph %q at x=%d when icons off", string(wantGlyph), x)
 		}
+	}
+}
+
+func TestCloseAllTabsPromptsForEachDirtyTab(t *testing.T) {
+	dir := t.TempDir()
+	a := newTestApp(t, dir)
+	for _, name := range []string{"one.txt", "two.txt"} {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("x"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		a.openFile(path)
+		a.tabs[len(a.tabs)-1].Dirty = true
+	}
+	item := menuItemByLabel(t, a, "Close all tabs")
+	item.action(a)
+	if !a.dirtyOpen || len(a.tabs) != 2 {
+		t.Fatal("expected first dirty confirmation")
+	}
+	a.dirtyDiscard()
+	if !a.dirtyOpen || len(a.tabs) != 1 {
+		t.Fatal("expected second dirty confirmation")
+	}
+	a.dirtyDiscard()
+	if len(a.tabs) != 0 {
+		t.Fatal("expected all tabs closed")
+	}
+}
+
+func TestContainingFolderMenuAvailability(t *testing.T) {
+	a := newTestApp(t, t.TempDir())
+	item := menuItemByLabel(t, a, "Open containing folder")
+	if item.enabled(a) {
+		t.Fatal("folder action enabled without file")
 	}
 }
