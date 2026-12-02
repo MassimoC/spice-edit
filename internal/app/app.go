@@ -187,6 +187,8 @@ func builtinMenuGroups() [][]menuItemDef {
 			{label: "Save", shortcut: "Esc s", action: (*App).menuSave, enabled: (*App).hasSavableTab},
 			{label: "Save & close tab", action: (*App).menuSaveAndClose, enabled: (*App).hasSavableTab},
 			{label: "Close tab", shortcut: "Esc w", action: (*App).menuClose, enabled: (*App).hasTab},
+			{label: "Close all tabs", action: (*App).menuCloseAll, enabled: (*App).hasTab},
+			{label: "Open containing folder", action: (*App).menuOpenContainingFolder, enabled: (*App).hasContainingFolder},
 		},
 		// History
 		{
@@ -1825,6 +1827,33 @@ func (a *App) requestCloseTab(idx int) {
 		},
 		func(app *App) { app.closeTab(idx) },
 	)
+}
+
+// menuCloseAll closes tabs in order, asking about each unsaved file.
+func (a *App) menuCloseAll() {
+	a.closeMenu()
+	a.closeNextTab()
+}
+
+// closeNextTab continues closing tabs after each dirty-tab decision.
+func (a *App) closeNextTab() {
+	for len(a.tabs) > 0 {
+		if !a.tabs[0].Dirty {
+			a.closeTab(0)
+			continue
+		}
+		a.requestCloseTab(0)
+		save, discard := a.dirtySaveCallback, a.dirtyDiscardCallback
+		a.dirtySaveCallback = func(app *App) {
+			count := len(app.tabs)
+			save(app)
+			if len(app.tabs) < count {
+				app.closeNextTab()
+			}
+		}
+		a.dirtyDiscardCallback = func(app *App) { discard(app); app.closeNextTab() }
+		return
+	}
 }
 
 // closeTab removes the tab at idx without any dirty-check.

@@ -62,3 +62,23 @@ func (a *App) menuOpenInNotepadPlusPlus() {
 	}
 	a.flash("Opened in Notepad++")
 }
+
+// hasContainingFolder enables Explorer only for file-backed tabs on Windows.
+func (a *App) hasContainingFolder() bool {
+	return runtime.GOOS == "windows" && a.hasFileTab()
+}
+
+// menuOpenContainingFolder opens the active file's directory in Explorer.
+func (a *App) menuOpenContainingFolder() {
+	a.closeMenu()
+	if !a.hasContainingFolder() {
+		return
+	}
+	dir, err := filepath.Abs(filepath.Dir(a.activeTabPtr().Path))
+	if err == nil {
+		err = exec.Command("explorer.exe", dir).Start()
+	}
+	if err != nil {
+		a.flash("Open containing folder failed: " + err.Error())
+	}
+}
